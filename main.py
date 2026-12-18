@@ -1,3 +1,4 @@
+
 import os
 import sys
 import shutil
@@ -10,15 +11,14 @@ from dotenv import load_dotenv
 load_dotenv()
 
 DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = os.getenv("DB_PORT", "5432")
-DB_NAME = os.getenv("DB_NAME", "opsite")
-DB_USER = os.getenv("DB_USER")
-DB_PASSWORD = os.getenv("DB_PASSWORD")
+DB_PORT = os.getenv("DB_PORT", "3306")
+DB_USER = os.getenv("DB_USER", "root")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 
 # ==========================================
 # SQL FILE PATHS
 # ==========================================
-BASE_DIR = os.getcwd()  # Get the current working directory
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 CREATE_FILE = os.path.join(BASE_DIR, "create_schema.sql")
 DROP_FILE = os.path.join(BASE_DIR, "drop_schema.sql")
@@ -28,55 +28,63 @@ SEED_FILE = os.path.join(BASE_DIR, "seed.sql")
 # ==========================================
 # EXECUTE SQL FILE
 # ==========================================
-def execute_sql_file(sql_file: str):
+def execute_sql_file(sql_file: str, database: bool = True):
+
     if not os.path.exists(sql_file):
         print(f"\nERROR: SQL file not found: {sql_file}")
         return
 
-    if not DB_USER or not DB_PASSWORD:
-        print("\nERROR: Database credentials missing in .env")
+    if not DB_USER:
+        print("\nERROR: Database username missing in .env")
         return
 
-    psql_path = shutil.which("psql")
+    if not DB_PASSWORD:
+        print("\nERROR: Database password missing in .env")
+        return
 
-    if not psql_path:
-        print("\nERROR: PostgreSQL psql command not found in PATH.")
+    mysql_path = shutil.which("mysql")
+
+    if not mysql_path:
+        print("\nERROR: MySQL client not found in PATH.")
+        print("Install MySQL client using:")
+        print("sudo apt install mysql-client")
         return
 
     print("\n==========================================")
-    print("       POSTGRESQL SQL EXECUTOR")
+    print("        MYSQL SQL EXECUTOR")
     print("==========================================")
 
-    print(f"Database : {DB_NAME}")
     print(f"Host     : {DB_HOST}")
     print(f"Port     : {DB_PORT}")
     print(f"User     : {DB_USER}")
     print(f"SQL File : {sql_file}")
 
+    # Set MySQL password through environment
     env = os.environ.copy()
-    env["PGPASSWORD"] = DB_PASSWORD
+    env["MYSQL_PWD"] = DB_PASSWORD
 
     command = [
-        psql_path,
-        "-X",
-        "--set=ON_ERROR_STOP=1",
-        "-h", DB_HOST,
-        "-p", DB_PORT,
-        "-U", DB_USER,
-        "-d", DB_NAME,
-        "-f", str(sql_file),
+        mysql_path,
+        "--default-character-set=utf8mb4",
+        "--show-warnings",
+        "--host=" + DB_HOST,
+        "--port=" + DB_PORT,
+        "--user=" + DB_USER,
     ]
 
     try:
 
         print("\nExecuting SQL file...\n")
 
-        result = subprocess.run(
-            command,
-            env=env,
-            text=True,
-            capture_output=True
-        )
+        with open(sql_file, "r", encoding="utf-8") as sql:
+
+            result = subprocess.run(
+                command,
+                env=env,
+                stdin=sql,
+                text=True,
+                capture_output=True
+            )
 
         if result.stdout:
             print(result.stdout)
@@ -87,13 +95,13 @@ def execute_sql_file(sql_file: str):
         if result.returncode == 0:
 
             print("\n==========================================")
-            print("       EXECUTION SUCCESSFUL")
+            print("        EXECUTION SUCCESSFUL")
             print("==========================================")
 
         else:
 
             print("\n==========================================")
-            print("       EXECUTION FAILED")
+            print("        EXECUTION FAILED")
             print("==========================================")
 
             print(f"Exit Code: {result.returncode}")
@@ -104,14 +112,17 @@ def execute_sql_file(sql_file: str):
     except Exception as error:
         print(f"\nERROR: {error}")
 
+
 # ==========================================
 # DATABASE OPERATION MENU
 # ==========================================
 def main():
+
     while True:
+
         print("\n")
         print("==========================================")
-        print("          OPSITE DATABASE MANAGER")
+        print("       DATABASE MANAGER")
         print("==========================================")
 
         print("\nSelect an operation:\n")
@@ -136,12 +147,15 @@ def main():
             print("\nSelected: DROP SCHEMA")
 
             confirm = input(
-                "\nWARNING: This operation may delete database objects."
+                "\nWARNING: This operation may permanently delete "
+                "database objects."
                 "\nAre you sure? (yes/no): "
             ).strip().lower()
 
             if confirm == "yes":
-                execute_sql_file(DROP_FILE)
+                # Do not select the database because the SQL file
+                # may contain DROP DATABASE statements.
+                execute_sql_file(DROP_FILE, database=False)
             else:
                 print("\nDrop operation cancelled.")
 
@@ -157,7 +171,7 @@ def main():
 
         elif choice == "5":
 
-            print("\nExiting OpSite Database Manager...")
+            print("\nExiting Database Manager...")
             sys.exit(0)
 
         else:
@@ -165,6 +179,7 @@ def main():
             print("\nInvalid choice! Please select 1-5.")
 
         input("\nPress Enter to return to the main menu...")
+
 
 # ==========================================
 # MAIN
